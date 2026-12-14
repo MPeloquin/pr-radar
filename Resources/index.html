@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;
+--bg:#f9fafb;--sunken:#f3f4f6;--raised:#fff;--overlay:#fff;--inverse:#090a0c;--on-inverse:#f9fafb;
+--text:#121418;--text-weak:rgb(9 10 12/.7);--text-weaker:#6c7380;
+--border:rgb(9 10 12/.15);--border-weaker:rgb(9 10 12/.07);
+--fill:rgb(9 10 12/.08);--fill-weaker:rgb(9 10 12/.04);--fill-hover:rgb(9 10 12/.12);
+--pri:#32cbcb;--pri-hover:#00b0b0;--on-pri:#003030;--pri-text:#006d6d;--pri-tint:rgb(50 203 203/.2);--pri-tint-text:#006262;--pri-weaker:rgb(50 203 203/.08);
+--dan-text:#c20029;--dan-tint:rgb(255 86 93/.16);--dan-tint-text:#a00622;
+--warn-tint:rgb(240 121 28/.18);--warn-tint-text:#853d00;
+--shadow:0 1px 2px rgb(9 10 12/.06),0 1px 3px rgb(9 10 12/.04)}
+html.dk{color-scheme:dark;
+--bg:#121418;--sunken:#0d0f12;--raised:#16191e;--overlay:#1b1e24;--inverse:#f9fafb;--on-inverse:#121418;
+--text:#f9fafb;--text-weak:rgb(255 255 255/.55);--text-weaker:#9da1aa;
+--border:rgb(228 229 233/.15);--border-weaker:rgb(228 229 233/.07);
+--fill:rgb(228 229 233/.1);--fill-weaker:rgb(228 229 233/.05);--fill-hover:rgb(255 255 255/.14);
+--pri-text:#32cbcb;--pri-tint-text:#b9eae9;--pri-weaker:rgb(50 203 203/.07);
+--dan-text:#ff817f;--dan-tint:rgb(255 86 93/.2);--dan-tint-text:#ffb1ad;
+--warn-tint:rgb(240 121 28/.2);--warn-tint-text:#ffb589;
+--shadow:none}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--border-weaker)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--pri);box-shadow:0 0 0 3px var(--pri-tint)}
+.status{flex:1;color:var(--text-weaker);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;align-items:center;gap:6px}
+.sel{height:32px;padding:0 28px 0 10px;border-radius:8px;border:1px solid var(--border);background:var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236c7380' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M5 6.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 8px center/14px;appearance:none;font-size:13px}
+.ib{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--border);background:var(--raised);color:var(--text-weak);padding:0}
+.ib:hover,.sel:hover{background:var(--sunken);color:var(--text)}
+.ib svg{width:16px;height:16px}
+.ib.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.seg{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--fill)}
+.seg button{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--text-weaker);padding:0}
+.seg button:hover{color:var(--text)}
+.seg button[aria-checked=true]{background:var(--raised);color:var(--text);box-shadow:var(--shadow),0 0 0 1px var(--border-weaker)}
+.seg svg{width:15px;height:15px}
+
+main{max-width:920px;margin:0 auto;padding:20px 16px 48px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stat{background:var(--raised);border:1px solid var(--border-weaker);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.stat p{margin:0;color:var(--text-weak);font-size:13px;font-weight:500}
+.stat b{display:block;margin-top:4px;font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat small{display:block;margin-top:2px;color:var(--text-weaker);font-size:12px}
+.stat.pri b{color:var(--pri-text)}
+.stat.dan b{color:var(--dan-text)}
+.stat.zero b{color:var(--text-weaker)}
+
+.gate{margin-top:16px;padding:16px;border-radius:12px;background:var(--pri-weaker);border:1px solid var(--pri-tint);font-size:14px}
+.gate p{margin:0 0 12px}.gate p:last-child{margin:0}
+.btn{height:36px;padding:0 16px;border-radius:8px;border:0;background:var(--pri);color:var(--on-pri);font-weight:600}
+.btn:hover{background:var(--pri-hover)}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--fill);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:24px;border-bottom:1px solid var(--border-weaker)}
+.tabs{display:flex;gap:4px}
+.tab{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px;border:0;background:none;color:var(--text-weak);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab[aria-selected=true]{color:var(--text);border-bottom-color:var(--pri)}
+.tab span{min-width:20px;padding:0 6px;border-radius:99px;background:var(--fill);color:var(--text-weak);font-size:12px;line-height:18px;text-align:center}
+.tab[aria-selected=true] span{background:var(--pri-tint);color:var(--pri-tint-text)}
+.tab span.hot{background:var(--pri);color:var(--on-pri)}
+.sw{display:flex;align-items:center;gap:8px;color:var(--text-weak);font-size:13px;cursor:pointer;padding-bottom:6px}
+.sw input{appearance:none;width:30px;height:18px;margin:0;border-radius:99px;background:var(--fill-hover);position:relative;cursor:pointer;transition:background .15s}
+.sw input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.25);transition:transform .15s}
+.sw input:checked{background:var(--pri)}
+.sw input:checked::after{transform:translateX(12px)}
+.lnk{border:0;background:none;color:var(--pri-text);font-size:13px;font-weight:500;padding:0 0 6px}
+.lnk:hover{text-decoration:underline}
+
+.list{margin-top:12px;background:var(--raised);border:1px solid var(--border-weaker);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.row{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-top:1px solid var(--border-weaker)}
+.row:first-child{border-top:0}
+.row:hover{background:var(--fill-weaker)}
+.row.new{background:var(--pri-weaker);box-shadow:inset 3px 0 0 var(--pri)}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;text-transform:uppercase;background:var(--fill);color:var(--text-weak)}
+.row.new .av{background:var(--pri-tint);color:var(--pri-tint-text)}
+.t{display:block;color:var(--text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+a.t::after{content:"";position:absolute;inset:0}
+a.t:hover{color:var(--pri-text)}
+.meta{display:flex;flex-wrap:wrap;margin-top:2px;color:var(--text-weaker);font-size:12.5px}
+.meta>span+span::before{content:"·";margin:0 6px}
+.meta .add{color:var(--pri-text)}.meta .del{color:var(--dan-text)}
+.snip{margin-top:4px;color:var(--text-weak);font-size:13px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.side{display:flex;align-items:center;gap:6px}
+.bdg{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--fill);color:var(--text-weak);font-variant-numeric:tabular-nums}
+.bdg.pri{background:var(--pri-tint);color:var(--pri-tint-text)}
+.bdg.dan{background:var(--dan-tint);color:var(--dan-tint-text)}
+.bdg.warn{background:var(--warn-tint);color:var(--warn-tint-text)}
+.t .bdg{height:18px;padding:0 6px;font-size:11px;margin-right:6px;vertical-align:1px}
+.x{position:relative;z-index:1;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--text-weaker);padding:0;opacity:0}
+.x svg{width:15px;height:15px}
+.x:hover{background:var(--fill);color:var(--text)}
+.row:hover .x,.x:focus-visible{opacity:1}
+.x.txt{width:auto;padding:0 10px;font-size:12px;font-weight:500;opacity:1;border:1px solid var(--border);color:var(--text)}
+.empty{padding:40px 16px;text-align:center;color:var(--text-weaker)}
+.empty svg{width:36px;height:36px;color:var(--pri);margin-bottom:8px}
+.empty b{display:block;color:var(--text);font-size:15px;font-weight:600;margin-bottom:2px}
+
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:6px 6px 6px 14px;border-radius:10px;background:var(--inverse);color:var(--on-inverse);font-size:13px;box-shadow:0 8px 24px rgb(0 0 0/.2)}
+.toast span{white-space:nowrap}
+.toast button{height:28px;padding:0 10px;border:0;border-radius:6px;background:var(--pri);color:var(--on-pri);font-weight:600}
+
+@media(max-width:600px){.stats{gap:8px}.stat{padding:10px 12px}.stat b{font-size:24px}.stat small{display:none}.row{grid-template-columns:minmax(0,1fr) auto}.av{display:none}.status{display:none}}
+@media(prefers-reduced-motion:reduce){.ib.spin svg{animation:none}.sw input,.sw input::after{transition:none}}
+</style>
+<script>
+{
+  const root = document.documentElement;
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const prefs = window.__prefs || (window.__prefs = {});
+  let mode = "auto";
+  try { mode = JSON.parse(prefs.themeMode || '"auto"'); } catch {}
+  const apply = () => {
+    const dark = mode === "dark" || (mode === "auto" && mq.matches);
+    root.classList.toggle("dk", dark);
+    for (const b of document.querySelectorAll("#theme button")) b.setAttribute("aria-checked", String(b.dataset.t === mode));
+    window.webkit?.messageHandlers?.native?.postMessage({ op: "theme", dark }).catch(() => {});
+  };
+  apply();
+  mq.addEventListener("change", apply);
+  document.addEventListener("DOMContentLoaded", () => {
+    apply();
+    document.getElementById("theme").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-t]");
+      if (!b) return;
+      mode = b.dataset.t;
+      prefs.themeMode = JSON.stringify(mode);
+      window.webkit?.messageHandlers?.native?.postMessage({ op: "pref", key: "themeMode", value: prefs.themeMode }).catch(() => {});
+      apply();
+    });
+  });
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><i></i>PR radar</div>
+  <div class="status" id="status">Connecting to GitHub…</div>
+  <div class="tools">
+    <select class="sel" id="every" aria-label="Check for new pull requests" title="How often to check GitHub">
+      <option value="60">Every 1 min</option>
+      <option value="120" selected>Every 2 min</option>
+      <option value="300">Every 5 min</option>
+    </select>
+    <button class="ib" id="refresh" title="Check now (⌘R)" aria-label="Check now"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
+    <div class="seg" id="theme" role="radiogroup" aria-label="Theme">
+      <button role="radio" data-t="auto" title="Match the system" aria-label="Auto theme"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4M8 11.5V14" stroke-linecap="round"/></svg></button>
+      <button role="radio" data-t="light" title="Light" aria-label="Light theme"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
+      <button role="radio" data-t="dark" title="Dark" aria-label="Dark theme"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z"/></svg></button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="stats">
+    <div class="stat pri" id="statA"><p>Waiting for you</p><b id="sA">–</b><small>review requests</small></div>
+    <div class="stat dan" id="statL"><p>Waiting 2+ days</p><b id="sL">–</b><small>oldest first in the list</small></div>
+    <div class="stat" id="statM"><p>Your open PRs</p><b id="sM">–</b><small id="sMs">&nbsp;</small></div>
+  </div>
+  <div class="gate" id="gate" hidden></div>
+  <div class="gate" id="note" hidden></div>
+  <div class="bar">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="review">To review <span id="cA">0</span></button>
+      <button class="tab" role="tab" data-tab="activity">Activity <span id="cN">0</span></button>
+      <button class="tab" role="tab" data-tab="mine">My PRs <span id="cM">0</span></button>
+      <button class="tab" role="tab" data-tab="hidden" id="tabHidden">Hidden <span id="cH">0</span></button>
+    </div>
+    <label class="sw" for="drafts" id="draftsSw"><input type="checkbox" id="drafts"> Show drafts</label>
+    <button class="lnk" id="readAll" hidden>Mark all as read</button>
+  </div>
+  <div class="list" id="list" role="tabpanel"></div>
+</main>
+<div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="undo">Undo</button></div>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? u : "#");
+const native = (op, p = {}) => window.webkit.messageHandlers.native.postMessage({ op, ...p });
+const prefs = window.__prefs || {};
+const store = {
+  get(k, d) { const v = prefs[k]; if (v == null) return d; try { return JSON.parse(v); } catch { return d; } },
+  set(k, v) { prefs[k] = JSON.stringify(v); native("pref", { key: k, value: prefs[k] }).catch(() => {}); },
+};
+
+const WEEK = 7 * 864e5;
+const AUTH = "author{__typename login}";
+const IC = `...on IssueComment{id url createdAt ${AUTH}}`;
+const RC = `...on PullRequestReviewComment{id url createdAt ${AUTH}}`;
+const RV = `rv:reviews(last:15){nodes{id url state createdAt ${AUTH} comments(last:10){nodes{${RC}}}}}`;
+const CM = `comments(last:15){nodes{${IC}}}`;
+const query = (since) => `query{viewer{login}
+a:search(query:"is:pr is:open archived:false review-requested:@me",type:ISSUE,first:50){nodes{...on PullRequest{id number title url isDraft createdAt headRefOid commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} additions deletions repository{nameWithOwner} author{login} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}}}}}
+m:search(query:"is:pr is:open archived:false author:@me",type:ISSUE,first:50){nodes{...on PullRequest{id number title url isDraft createdAt reviewDecision repository{nameWithOwner} reviewRequests(first:20){totalCount} hr:reviews(first:100){nodes{state ${AUTH}}} ${CM} ${RV}}}}
+x:search(query:"mentions:@me -author:@me updated:>=${since}",type:ISSUE,first:20){nodes{...on PullRequest{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM} ${RV}} ...on Issue{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM}}}}}`;
+const bodiesQuery = (ids) => `query{nodes(ids:${JSON.stringify(ids)}){...on IssueComment{id bodyText} ...on PullRequestReviewComment{id bodyText} ...on PullRequestReview{id bodyText} ...on PullRequest{id bodyText} ...on Issue{id bodyText}}}`;
+
+const X_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+const CLOCK_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="M8 5v3.2l2 1.3"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="15"/><path d="M11.5 18.5l4.5 4.5 8.5-9"/></svg>';
+
+let data = null;
+let login = "";
+let timer = null;
+let loading = false;
+let seen = new Set(store.get("seen", []));
+let unread = new Set(store.get("unread", []));
+let hidden = new Set(store.get("hidden", []));
+let snoozed = store.get("snoozed", {});
+let seenAct = new Set(store.get("seenAct", []));
+let unreadAct = new Set(store.get("unreadAct", []));
+let act = store.get("act", []);
+let firstRun = !store.get("seeded", false);
+let firstRunAct = !store.get("seededAct", false);
+let tab = store.get("tab", "review");
+let lastHidden = null;
+let toastTimer = null;
+
+$("drafts").checked = store.get("drafts", false);
+$("every").value = String(store.get("every", 120));
+
+const repo = (p) => p.repository?.nameWithOwner?.split("/")[1] || p.repo || "";
+const initials = (s) => s.replace(/^LANDR\./i, "").replace(/\[bot\]$/, "").replace(/[^a-z0-9]/gi, "").slice(0, 2) || "?";
+// Automated comments posted with a human account's token.
+const isNoise = (text) => /^\W*Canary build ready/i.test(text);
+const isBot = (a) => !a || a.__typename === "Bot" || /\[bot\]$/i.test(a.login || "");
+
+function age(iso) {
+  const h = (Date.now() - new Date(iso).getTime()) / 36e5;
+  if (h < 1) return { s: `${Math.max(1, Math.round(h * 60))}m`, late: false };
+  if (h < 48) return { s: `${Math.round(h)}h`, late: false };
+  return { s: `${Math.round(h / 24)}d`, late: true };
+}
+
+function actLabel(i) {
+  if (i.kind === "review" && i.state === "APPROVED") return "approved";
+  if (i.kind === "review" && i.state === "CHANGES_REQUESTED") return "requested changes";
+  if (i.mention) return "mentioned you";
+  return i.kind === "review" ? "reviewed" : "commented";
+}
+
+// Checks that fail on purpose until a lib bump lands.
+const IGNORED_CHECKS = [/waiting for dependency/i];
+const FAILED = ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"];
+function ciState(p) {
+  const fail = [];
+  let running = false;
+  for (const n of p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes || []) {
+    const name = n.name || n.context || "";
+    if (IGNORED_CHECKS.some((re) => re.test(name))) continue;
+    if (n.__typename === "CheckRun") {
+      if (n.status !== "COMPLETED") running = true;
+      else if (FAILED.includes(n.conclusion)) fail.push(name);
+    } else if (FAILED.includes(n.state)) fail.push(name);
+    else if (n.state === "PENDING" || n.state === "EXPECTED") running = true;
+  }
+  return { fail, running };
+}
+
+function reviewRow(p) {
+  const a = age(p.createdAt);
+  const reqs = (p.reviewRequests?.nodes || []).map((n) => n.requestedReviewer).filter(Boolean);
+  const direct = reqs.some((r) => r.__typename === "User" && r.login === login);
+  const team = reqs.find((r) => r.__typename === "Team");
+  const why = direct || !team ? "Asked you" : `Asked ${team.name}`;
+  const isNew = unread.has(p.id);
+  const off = hidden.has(p.id) || p.id in snoozed;
+  const c = ciState(p);
+  const ciBadge = c.fail.length ? `<span class="bdg dan" title="${esc(c.fail.join("\n"))}">CI failing</span>` : c.running ? '<span class="bdg warn">CI running</span>' : "";
+  const who = p.author?.login || "ghost";
+  return `<div class="row${isNew ? " new" : ""}" data-id="${esc(p.id)}">
+    <span class="av" aria-hidden="true">${esc(initials(who))}</span>
+    <div><a class="t" href="${esc(safeUrl(p.url))}">${isNew ? '<span class="bdg pri">New</span>' : ""}${p.isDraft ? '<span class="bdg">Draft</span>' : ""}${esc(p.title)}</a>
+    <div class="meta"><span>${esc(repo(p))} #${esc(p.number)}</span><span>${esc(who)}</span><span>${esc(why)}</span><span><span class="add">+${esc(p.additions)}</span> <span class="del">−${esc(p.deletions)}</span></span></div></div>
+    <div class="side">${p.id in snoozed ? '<span class="bdg">Until next push</span>' : ciBadge}<span class="bdg${a.late ? " dan" : ""}" title="Waiting since ${esc(new Date(p.createdAt).toLocaleString())}">${a.s}</span>${off
+      ? `<button class="x txt" data-act="show" aria-label="Show again: ${esc(p.title)}">Show again</button>`
+      : `<button class="x" data-act="snooze" title="Not ready: hide until the next push" aria-label="Hide until the next push: ${esc(p.title)}">${CLOCK_ICON}</button><button class="x" data-act="hide" title="Hide from the list" aria-label="Hide: ${esc(p.title)}">${X_ICON}</button>`}</div>
+  </div>`;
+}
+
+function actRow(i) {
+  const isNew = unreadAct.has(i.id);
+  const st = i.state === "APPROVED" ? '<span class="bdg pri">Approved</span>' : i.state === "CHANGES_REQUESTED" ? '<span class="bdg dan">Changes requested</span>' : "";
+  return `<div class="row${isNew ? " new" : ""}" data-aid="${esc(i.id)}">
+    <span class="av" aria-hidden="true">${esc(initials(i.who))}</span>
+    <div><a class="t" href="${esc(safeUrl(i.url))}">${isNew ? '<span class="bdg pri">New</span>' : ""}${esc(i.who)} ${esc(actLabel(i))}</a>
+    <div class="meta"><span>${esc(i.pr.repo)} #${esc(i.pr.number)}</span><span>${esc(i.pr.title)}</span></div>
+    ${i.text ? `<div class="snip">${esc(i.text)}</div>` : ""}</div>
+    <div class="side">${st}<span class="bdg" title="${esc(new Date(i.when).toLocaleString())}">${age(i.when).s}</span></div>
+  </div>`;
+}
+
+// People other than you and bots who submitted a review.
+function humanReviewers(p) {
+  return new Set((p.hr?.nodes || []).filter((r) => r.state !== "PENDING" && !isBot(r.author) && r.author.login !== login).map((r) => r.author.login)).size;
+}
+
+function mineRow(p) {
+  const people = humanReviewers(p);
+  const a = age(p.createdAt);
+  const d = p.reviewDecision;
+  const st = d === "APPROVED" ? '<span class="bdg pri">Approved</span>'
+    : d === "CHANGES_REQUESTED" ? '<span class="bdg dan">Changes requested</span>'
+    : people === 0 ? '<span class="bdg warn">No review yet</span>'
+    : '<span class="bdg">Reviewed</span>';
+  return `<div class="row">
+    <span class="av" aria-hidden="true">${esc(initials(repo(p)))}</span>
+    <div><a class="t" href="${esc(safeUrl(p.url))}">${p.isDraft ? '<span class="bdg">Draft</span>' : ""}${esc(p.title)}</a>
+    <div class="meta"><span>${esc(repo(p))} #${esc(p.number)}</span><span>${esc(p.reviewRequests.totalCount)} reviewers asked</span><span>${people === 1 ? "1 person reviewed" : `${people} people reviewed`}</span></div></div>
+    <div class="side">${st}<span class="bdg" title="Open since ${esc(new Date(p.createdAt).toLocaleString())}">${a.s}</span></div>
+  </div>`;
+}
+
+const empty = (title, text) => `<div class="empty">${CHECK_ICON}<b>${title}</b>${text}</div>`;
+const byAge = (x, y) => new Date(x.createdAt) - new Date(y.createdAt);
+const draftOk = (p) => $("drafts").checked || !p.isDraft;
+
+function lists() {
+  const all = (data?.a || []).filter((p) => p?.id);
+  return {
+    A: all.filter((p) => !hidden.has(p.id) && !(p.id in snoozed) && draftOk(p)).sort(byAge),
+    H: all.filter((p) => hidden.has(p.id) || p.id in snoozed).sort(byAge),
+    M: (data?.m || []).filter((p) => p?.id && draftOk(p)).sort(byAge),
+  };
+}
+
+function render() {
+  if (!data) return;
+  const { A, H, M } = lists();
+  const late = A.filter((p) => age(p.createdAt).late).length;
+  const noReview = M.filter((p) => p.reviewDecision !== "APPROVED" && humanReviewers(p) === 0).length;
+  $("sA").textContent = A.length;
+  $("sL").textContent = late;
+  $("sM").textContent = M.length;
+  $("sMs").textContent = noReview ? `${noReview} with no review yet` : M.length ? "all have a review" : "nothing open";
+  $("statA").classList.toggle("zero", !A.length);
+  $("statL").classList.toggle("zero", !late);
+  $("cA").textContent = A.length;
+  $("cM").textContent = M.length;
+  $("cH").textContent = H.length;
+  $("cN").textContent = unreadAct.size || act.length;
+  $("cN").classList.toggle("hot", unreadAct.size > 0);
+  $("tabHidden").hidden = !H.length;
+  if (tab === "hidden" && !H.length) tab = "review";
+  for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  $("draftsSw").hidden = tab === "activity";
+  $("readAll").hidden = tab !== "activity" || !unreadAct.size;
+  $("list").innerHTML = tab === "mine"
+    ? (M.length ? M.map(mineRow).join("") : empty("No open pull requests", "You have nothing open now."))
+    : tab === "hidden"
+    ? H.map(reviewRow).join("")
+    : tab === "activity"
+    ? (act.length ? act.map(actRow).join("") : empty("No activity", "No one commented on your pull requests or mentioned you in the last 7 days."))
+    : (A.length ? A.map(reviewRow).join("") : empty("All caught up", "No one waits for your review."));
+  const n = A.length + unreadAct.size;
+  document.title = n ? `(${n}) PR radar` : "PR radar";
+  native("badge", { text: n ? String(n) : "" }).catch(() => {});
+  const newAct = act.filter((i) => unreadAct.has(i.id)).slice(0, 8);
+  native("tray", {
+    title: n ? String(n) : "",
+    items: [
+      { label: A.length ? "Waiting for your review" : "Nothing waits for your review" },
+      ...A.slice(0, 10).map((p) => ({ label: `${repo(p)} #${p.number}: ${p.title}`.slice(0, 80), url: p.url })),
+      ...(newAct.length ? [{ label: "New activity" }, ...newAct.map((i) => ({ label: `${i.who} ${actLabel(i)} on ${i.pr.repo} #${i.pr.number}`.slice(0, 80), url: i.url }))] : []),
+    ],
+  }).catch(() => {});
+}
+
+function status(t) { $("status").textContent = t; }
+
+async function gh(q) {
+  const r = await native("gh", { args: ["api", "graphql", "-f", `query=${q}`] });
+  if (r.code !== 0) {
+    const err = (r.stderr || r.stdout || "").trim();
+    const e = new Error(err || `gh exited with code ${r.code}`);
+    e.gh = /command not found|No such file/i.test(err) ? "missing" : /auth login|not logged|401|Bad credentials/i.test(err) ? "auth" : "other";
+    throw e;
+  }
+  const j = JSON.parse(r.stdout);
+  if (j.errors?.length && !j.data) throw new Error(j.errors.map((x) => x.message).join("; "));
+  return j.data;
+}
+
+function candidates(d) {
+  const out = new Map();
+  const cutoff = Date.now() - WEEK;
+  const add = (node, pr, kind, needMention) => {
+    if (!node?.id || out.has(node.id) || isBot(node.author) || node.author.login === d.login) return;
+    if (new Date(node.createdAt).getTime() < cutoff) return;
+    out.set(node.id, { id: node.id, url: node.url, when: node.createdAt, who: node.author.login, kind, state: node.state, needMention,
+      pr: { title: pr.title, number: pr.number, repo: repo(pr), url: pr.url } });
+  };
+  const walk = (pr, mine) => {
+    for (const c of pr.comments?.nodes || []) add(c, pr, "comment", !mine);
+    for (const r of pr.rv?.nodes || []) {
+      if (["APPROVED", "CHANGES_REQUESTED", "COMMENTED"].includes(r.state)) add(r, pr, "review", !mine);
+      for (const c of r.comments?.nodes || []) add(c, pr, "comment", !mine);
+    }
+  };
+  for (const p of d.m) if (p?.id) walk(p, true);
+  for (const p of d.x) if (p?.id) { add(p, p, "desc", true); walk(p, false); }
+  return [...out.values()];
+}
+
+async function loadActivity(d) {
+  const fresh = candidates(d).filter((c) => !seenAct.has(c.id)).sort((x, y) => new Date(y.when) - new Date(x.when)).slice(0, 100);
+  if (!fresh.length) return [];
+  const bodies = {};
+  for (let i = 0; i < fresh.length; i += 50) {
+    const r = await gh(bodiesQuery(fresh.slice(i, i + 50).map((c) => c.id)));
+    for (const n of r.nodes || []) if (n?.id) bodies[n.id] = n.bodyText || "";
+  }
+  const re = new RegExp(`@${d.login.replace(/[-]/g, "\\-")}(?![\\w-])`, "i");
+  const items = [];
+  for (const c of fresh) {
+    const text = bodies[c.id];
+    if (text == null) continue;
+    seenAct.add(c.id);
+    if (c.needMention && !re.test(text)) continue;
+    if (c.kind === "review" && c.state === "COMMENTED" && !text.trim()) continue;
+    if (isNoise(text)) continue;
+    items.push({ ...c, mention: c.needMention, text: text.replace(/\s+/g, " ").trim().slice(0, 240) });
+  }
+  return items;
+}
+
+function notify(title, subtitle, body, url) {
+  native("notify", { title, subtitle, body: body.slice(0, 300), url }).catch(() => {});
+}
+
+function notifyReviews(list) {
+  if (list.length > 3) return notify(`${list.length} new review requests`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
+  for (const p of list) notify("Review requested", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url);
+}
+
+function notifyPushed(list) {
+  if (list.length > 3) return notify(`${list.length} pull requests have new pushes`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
+  for (const p of list) notify("New push, ready for another look", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url);
+}
+
+function notifyActivity(list) {
+  if (list.length > 3) return notify(`${list.length} new comments and reviews`, "", list.map((i) => `${i.who} on ${i.pr.repo} #${i.pr.number}`).join(", "));
+  for (const i of list) notify(`${i.who} ${actLabel(i)}`, `${i.pr.repo} #${i.pr.number} · ${i.pr.title}`, i.text || i.pr.title, i.url);
+}
+
+async function load() {
+  if (loading) return;
+  loading = true;
+  $("refresh").disabled = true;
+  $("refresh").classList.add("spin");
+  status("Checking GitHub…");
+  try {
+    const since = new Date(Date.now() - WEEK).toISOString().slice(0, 10);
+    const r = await gh(query(since));
+    const d = { login: r.viewer.login, a: r.a.nodes || [], m: r.m.nodes || [], x: r.x.nodes || [] };
+    data = d;
+    login = d.login;
+
+    const ids = d.a.filter((p) => p?.id).map((p) => p.id);
+    const fresh = d.a.filter((p) => p?.id && !seen.has(p.id) && !p.isDraft);
+    if (!firstRun && fresh.length) {
+      fresh.forEach((p) => unread.add(p.id));
+      notifyReviews(fresh);
+    }
+    for (const id of [...unread]) if (!ids.includes(id)) unread.delete(id);
+    for (const id of [...hidden]) if (!ids.includes(id)) hidden.delete(id);
+    const pushed = d.a.filter((p) => p?.id in snoozed && p.headRefOid && p.headRefOid !== snoozed[p.id]);
+    for (const p of pushed) { delete snoozed[p.id]; unread.add(p.id); }
+    if (pushed.length) notifyPushed(pushed);
+    for (const id of Object.keys(snoozed)) if (!ids.includes(id)) delete snoozed[id];
+    seen = new Set([...ids, ...[...seen].slice(-500)]);
+    firstRun = false;
+
+    const items = await loadActivity(d);
+    if (items.length) {
+      if (!firstRunAct) { items.forEach((i) => unreadAct.add(i.id)); notifyActivity(items); }
+      act = [...items, ...act];
+    }
+    firstRunAct = false;
+    act = act.filter((i) => !isNoise(i.text) && Date.now() - new Date(i.when).getTime() < WEEK).sort((x, y) => new Date(y.when) - new Date(x.when)).slice(0, 200);
+    const actIds = new Set(act.map((i) => i.id));
+    for (const id of [...unreadAct]) if (!actIds.has(id)) unreadAct.delete(id);
+
+    store.set("seeded", true);
+    store.set("seededAct", true);
+    store.set("seen", [...seen]);
+    store.set("unread", [...unread]);
+    store.set("hidden", [...hidden]);
+    store.set("snoozed", snoozed);
+    store.set("seenAct", [...seenAct].slice(-3000));
+    store.set("unreadAct", [...unreadAct]);
+    store.set("act", act);
+    $("gate").hidden = true;
+    render();
+    status(`${login} · updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  } catch (e) {
+    const g = $("gate");
+    g.hidden = false;
+    g.innerHTML = e.gh === "missing"
+      ? "<p><b>The GitHub CLI is not installed.</b></p><p>Install it with <code>brew install gh</code>, then run <code>gh auth login</code>.</p>"
+      : e.gh === "auth"
+      ? "<p><b>The GitHub CLI is not signed in.</b></p><p>Run <code>gh auth login</code> in a terminal, then click the refresh button.</p>"
+      : `<p><b>The check failed.</b> PR radar tries again at the next check.</p><p><code>${esc(String(e.message).slice(0, 400))}</code></p>`;
+    status("The last check failed");
+  } finally {
+    loading = false;
+    $("refresh").disabled = false;
+    $("refresh").classList.remove("spin");
+  }
+}
+
+async function checkNotifications() {
+  const st = await native("notifState").catch(() => "granted");
+  const n = $("note");
+  n.hidden = st !== "denied";
+  if (st === "denied") {
+    n.innerHTML = '<p><b>Notifications are off for PR radar.</b> Turn them on in System Settings to get an alert for each new review request, comment and mention.</p><p><button class="btn" id="notifBtn">Open Notification settings</button></p>';
+    $("notifBtn").onclick = () => native("openNotifSettings").catch(() => {});
+  }
+}
+
+function schedule() {
+  clearInterval(timer);
+  timer = setInterval(load, Number($("every").value) * 1000);
+}
+
+function prState(id) { return hidden.has(id) ? "hide" : id in snoozed ? snoozed[id] : null; }
+function setState(id, st) {
+  hidden.delete(id);
+  delete snoozed[id];
+  if (st === "hide") hidden.add(id);
+  else if (st) snoozed[id] = st;
+  unread.delete(id);
+  store.set("hidden", [...hidden]);
+  store.set("snoozed", snoozed);
+  store.set("unread", [...unread]);
+  render();
+}
+function toast(text) {
+  $("toastT").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6000);
+}
+
+$("list").addEventListener("click", (e) => {
+  const arow = e.target.closest(".row[data-aid]");
+  if (arow) {
+    if (unreadAct.delete(arow.dataset.aid)) { store.set("unreadAct", [...unreadAct]); setTimeout(render, 300); }
+    return;
+  }
+  const row = e.target.closest(".row[data-id]");
+  if (!row) return;
+  const id = row.dataset.id;
+  const btn = e.target.closest("button[data-act]");
+  if (btn) {
+    e.preventDefault();
+    const a = btn.dataset.act;
+    const oid = (data?.a || []).find((p) => p?.id === id)?.headRefOid;
+    lastHidden = { id, prev: prState(id) };
+    setState(id, a === "hide" ? "hide" : a === "snooze" && oid ? oid : null);
+    toast(a === "hide" ? "Pull request hidden" : a === "snooze" ? "Hidden until the next push" : "Pull request is back in To review");
+    return;
+  }
+  if (e.target.closest("a.t") && unread.has(id)) {
+    unread.delete(id);
+    store.set("unread", [...unread]);
+    setTimeout(render, 300);
+  }
+});
+$("undo").addEventListener("click", () => {
+  if (lastHidden) setState(lastHidden.id, lastHidden.prev);
+  lastHidden = null;
+  $("toast").hidden = true;
+});
+$("readAll").addEventListener("click", () => {
+  unreadAct.clear();
+  store.set("unreadAct", []);
+  render();
+});
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const b = e.target.closest(".tab");
+  if (!b) return;
+  tab = b.dataset.tab;
+  store.set("tab", tab);
+  render();
+});
+$("drafts").addEventListener("change", () => { store.set("drafts", $("drafts").checked); render(); });
+$("every").addEventListener("change", () => { store.set("every", Number($("every").value)); schedule(); });
+$("refresh").addEventListener("click", () => load());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); checkNotifications(); } });
+
+window.prRadar = { load };
+await load();
+schedule();
+setTimeout(checkNotifications, 1500);
+</script>
+</body>
+</html>
