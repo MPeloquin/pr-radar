@@ -281,7 +281,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         if !trayEntries.isEmpty { menu.addItem(.separator()) }
         menu.addItem(withTitle: "Check now", action: #selector(checkNow), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open PR radar", action: #selector(showWindow), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Send test notification", action: #selector(testNotification), keyEquivalent: "").target = self
         let login = NSMenuItem(title: "Open at login", action: #selector(toggleLogin(_:)), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -289,31 +288,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit PR radar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         statusItem.menu = menu
-    }
-
-    @objc func testNotification() {
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            DispatchQueue.main.async {
-                guard granted else {
-                    let a = NSAlert()
-                    a.messageText = "Notifications are off for PR radar"
-                    a.informativeText = "Turn them on in System Settings > Notifications > PR radar."
-                    a.addButton(withTitle: "Open Settings")
-                    a.addButton(withTitle: "Cancel")
-                    if a.runModal() == .alertFirstButtonReturn {
-                        NSWorkspace.shared.open(
-                            URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
-                    }
-                    return
-                }
-                let c = UNMutableNotificationContent()
-                c.title = "PR radar test"
-                c.body = "Notifications work."
-                c.sound = .default
-                center.add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
-            }
-        }
     }
 
     @objc func openEntry(_ sender: NSMenuItem) {
@@ -370,8 +344,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         appMenu.addItem(
             withTitle: "About PR radar", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: "")
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Send Test Notification", action: #selector(testNotification), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide PR radar", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Quit PR radar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
