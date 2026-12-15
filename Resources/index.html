@@ -245,6 +245,17 @@ function age(iso) {
   return { s: `${Math.round(h / 24)}d`, late: true };
 }
 
+// Approvals of your own PRs stay in the menu, but never count as unread.
+const isApproval = (i) => i.kind === "review" && i.state === "APPROVED" && !i.mention;
+const unreadCount = () => act.filter((i) => unreadAct.has(i.id) && !isApproval(i)).length;
+
+function keepActivity(items, openUrls, now = Date.now()) {
+  for (const i of items) if (isApproval(i) && !openUrls.has(i.pr.url)) unreadAct.delete(i.id);
+  return items
+    .filter((i) => !isNoise(i.text) && (now - new Date(i.when).getTime() < WEEK || (isApproval(i) && unreadAct.has(i.id))))
+    .sort((x, y) => new Date(y.when) - new Date(x.when)).slice(0, 200);
+}
+
 function actLabel(i) {
   if (i.kind === "review" && i.state === "APPROVED") return "approved";
   if (i.kind === "review" && i.state === "CHANGES_REQUESTED") return "requested changes";
@@ -351,8 +362,9 @@ function render() {
   $("cA").textContent = A.length;
   $("cM").textContent = M.length;
   $("cH").textContent = H.length;
-  $("cN").textContent = unreadAct.size || act.length;
-  $("cN").classList.toggle("hot", unreadAct.size > 0);
+  const news = unreadCount();
+  $("cN").textContent = news || act.length;
+  $("cN").classList.toggle("hot", news > 0);
   $("tabHidden").hidden = !H.length;
   if (tab === "hidden" && !H.length) tab = "review";
   for (const b of document.querySelectorAll(".tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
@@ -365,16 +377,18 @@ function render() {
     : tab === "activity"
     ? (act.length ? act.map(actRow).join("") : empty("No activity", "No one commented on your pull requests or mentioned you in the last 7 days."))
     : (A.length ? A.map(reviewRow).join("") : empty("All caught up", "No one waits for your review."));
-  const n = A.length + unreadAct.size;
+  const n = A.length + news;
   document.title = n ? `(${n}) PR radar` : "PR radar";
   native("badge", { text: n ? String(n) : "" }).catch(() => {});
-  const newAct = act.filter((i) => unreadAct.has(i.id)).slice(0, 8);
+  const newAct = act.filter((i) => unreadAct.has(i.id) && !isApproval(i)).slice(0, 8);
+  const approvals = act.filter((i) => unreadAct.has(i.id) && isApproval(i)).slice(0, 8);
   native("tray", {
     title: n ? String(n) : "",
     items: [
       { label: A.length ? "Waiting for your review" : "Nothing waits for your review" },
-      ...A.slice(0, 10).map((p) => ({ label: `${repo(p)} #${p.number}: ${p.title}`.slice(0, 80), url: p.url })),
-      ...(newAct.length ? [{ label: "New activity" }, ...newAct.map((i) => ({ label: `${i.who} ${actLabel(i)} on ${i.pr.repo} #${i.pr.number}`.slice(0, 80), url: i.url }))] : []),
+      ...A.slice(0, 10).map((p) => ({ label: `${repo(p)} #${p.number}: ${p.title}`.slice(0, 80), url: p.url, id: p.id })),
+      ...(approvals.length ? [{ label: "Approved" }, ...approvals.map((i) => ({ label: `${i.pr.repo} #${i.pr.number}: ${i.pr.title}`.slice(0, 80), url: i.url, id: i.id }))] : []),
+      ...(newAct.length ? [{ label: "New activity" }, ...newAct.map((i) => ({ label: `${i.who} ${actLabel(i)} on ${i.pr.repo} #${i.pr.number}`.slice(0, 80), url: i.url, id: i.id }))] : []),
     ],
   }).catch(() => {});
 }
@@ -437,23 +451,23 @@ async function loadActivity(d) {
   return items;
 }
 
-function notify(title, subtitle, body, url) {
-  native("notify", { title, subtitle, body: body.slice(0, 300), url }).catch(() => {});
+function notify(title, subtitle, body, url, id) {
+  native("notify", { title, subtitle, body: body.slice(0, 300), url, id }).catch(() => {});
 }
 
 function notifyReviews(list) {
   if (list.length > 3) return notify(`${list.length} new review requests`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
-  for (const p of list) notify("Review requested", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url);
+  for (const p of list) notify("Review requested", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url, p.id);
 }
 
 function notifyPushed(list) {
   if (list.length > 3) return notify(`${list.length} pull requests have new pushes`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
-  for (const p of list) notify("New push, ready for another look", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url);
+  for (const p of list) notify("New push, ready for another look", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url, p.id);
 }
 
 function notifyActivity(list) {
   if (list.length > 3) return notify(`${list.length} new comments and reviews`, "", list.map((i) => `${i.who} on ${i.pr.repo} #${i.pr.number}`).join(", "));
-  for (const i of list) notify(`${i.who} ${actLabel(i)}`, `${i.pr.repo} #${i.pr.number} · ${i.pr.title}`, i.text || i.pr.title, i.url);
+  for (const i of list) notify(`${i.who} ${actLabel(i)}`, `${i.pr.repo} #${i.pr.number} · ${i.pr.title}`, i.text || i.pr.title, i.url, i.id);
 }
 
 async function load() {
@@ -490,7 +504,7 @@ async function load() {
       act = [...items, ...act];
     }
     firstRunAct = false;
-    act = act.filter((i) => !isNoise(i.text) && Date.now() - new Date(i.when).getTime() < WEEK).sort((x, y) => new Date(y.when) - new Date(x.when)).slice(0, 200);
+    act = keepActivity(act, new Set(d.m.filter((p) => p?.id).map((p) => p.url)));
     const actIds = new Set(act.map((i) => i.id));
     for (const id of [...unreadAct]) if (!actIds.has(id)) unreadAct.delete(id);
 
@@ -603,7 +617,15 @@ $("every").addEventListener("change", () => { store.set("every", Number($("every
 $("refresh").addEventListener("click", () => load());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); checkNotifications(); } });
 
-window.prRadar = { load };
+function markRead(id) {
+  unread.delete(id);
+  unreadAct.delete(id);
+  store.set("unread", [...unread]);
+  store.set("unreadAct", [...unreadAct]);
+  render();
+}
+
+window.prRadar = { load, markRead };
 await load();
 schedule();
 setTimeout(checkNotifications, 1500);

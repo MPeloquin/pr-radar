@@ -123,7 +123,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             c.subtitle = body["subtitle"] as? String ?? ""
             c.body = body["body"] as? String ?? ""
             c.sound = .default
-            if let u = body["url"] as? String { c.userInfo = ["url": u] }
+            var info: [String: String] = [:]
+            info["url"] = body["url"] as? String
+            info["id"] = body["id"] as? String
+            c.userInfo = info
             UNUserNotificationCenter.current().add(
                 UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
             replyHandler(true, nil)
@@ -234,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             u.scheme == "https"
         {
             NSWorkspace.shared.open(u)
+            markRead(response.notification.request.content.userInfo["id"] as? String)
         } else {
             showWindow()
         }
@@ -270,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             if let url = e["url"] as? String {
                 let item = NSMenuItem(title: label, action: #selector(openEntry(_:)), keyEquivalent: "")
                 item.target = self
-                item.representedObject = url
+                item.representedObject = e
                 menu.addItem(item)
             } else {
                 let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
@@ -291,9 +295,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
 
     @objc func openEntry(_ sender: NSMenuItem) {
-        if let s = sender.representedObject as? String, let u = URL(string: s), u.scheme == "https" {
+        let e = sender.representedObject as? [String: Any]
+        if let s = e?["url"] as? String, let u = URL(string: s), u.scheme == "https" {
             NSWorkspace.shared.open(u)
+            markRead(e?["id"] as? String)
         }
+    }
+
+    func markRead(_ id: String?) {
+        guard let id else { return }
+        web.callAsyncJavaScript(
+            "window.prRadar && window.prRadar.markRead(id)", arguments: ["id": id], in: nil, in: .page)
     }
 
     @objc func toggleLogin(_ sender: NSMenuItem) {
