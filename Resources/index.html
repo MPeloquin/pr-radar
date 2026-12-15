@@ -202,8 +202,10 @@ const IC = `...on IssueComment{id url createdAt ${AUTH}}`;
 const RC = `...on PullRequestReviewComment{id url createdAt ${AUTH}}`;
 const RV = `rv:reviews(last:15){nodes{id url state createdAt ${AUTH} comments(last:10){nodes{${RC}}}}}`;
 const CM = `comments(last:15){nodes{${IC}}}`;
+const PR = `id number title url isDraft createdAt headRefOid commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} additions deletions repository{nameWithOwner} author{login} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} viewerLatestReview{commit{oid}}`;
 const query = (since) => `query{viewer{login}
-a:search(query:"is:pr is:open archived:false review-requested:@me",type:ISSUE,first:50){nodes{...on PullRequest{id number title url isDraft createdAt headRefOid commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} additions deletions repository{nameWithOwner} author{login} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}}}}}
+a:search(query:"is:pr is:open archived:false review-requested:@me",type:ISSUE,first:50){nodes{...on PullRequest{${PR}}}}
+r:search(query:"is:pr is:open archived:false reviewed-by:@me -author:@me",type:ISSUE,first:50){nodes{...on PullRequest{${PR} latestOpinionatedReviews(first:50){nodes{state author{login}}} nc:commits(last:50){nodes{commit{oid parents{totalCount}}}}}}}
 m:search(query:"is:pr is:open archived:false author:@me",type:ISSUE,first:50){nodes{...on PullRequest{id number title url isDraft createdAt reviewDecision repository{nameWithOwner} reviewRequests(first:20){totalCount} hr:reviews(first:100){nodes{state ${AUTH}}} ${CM} ${RV}}}}
 x:search(query:"mentions:@me -author:@me updated:>=${since}",type:ISSUE,first:20){nodes{...on PullRequest{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM} ${RV}} ...on Issue{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM}}}}}`;
 const bodiesQuery = (ids) => `query{nodes(ids:${JSON.stringify(ids)}){...on IssueComment{id bodyText} ...on PullRequestReviewComment{id bodyText} ...on PullRequestReview{id bodyText} ...on PullRequest{id bodyText} ...on Issue{id bodyText}}}`;
@@ -224,6 +226,8 @@ let seenAct = new Set(store.get("seenAct", []));
 let unreadAct = new Set(store.get("unreadAct", []));
 let act = store.get("act", []);
 let firstRun = !store.get("seeded", false);
+let firstRunAgain = !store.get("seededAgain", false);
+const missed = new Set();
 let firstRunAct = !store.get("seededAct", false);
 let tab = store.get("tab", "review");
 let lastHidden = null;
@@ -281,12 +285,32 @@ function ciState(p) {
   return { fail, running };
 }
 
+// You reviewed without approving, and the author pushed more than merges since then.
+function pushedSinceReview(p, me) {
+  if (!p?.id || !p.viewerLatestReview) return false;
+  if ((p.latestOpinionatedReviews?.nodes || []).some((r) => r.author?.login === me && r.state === "APPROVED")) return false;
+  const oid = p.viewerLatestReview.commit?.oid;
+  if (oid === p.headRefOid) return false;
+  const commits = (p.nc?.nodes || []).map((n) => n.commit);
+  const at = commits.findIndex((c) => c.oid === oid);
+  return at < 0 || commits.slice(at + 1).some((c) => c.parents.totalCount < 2);
+}
+
+function reviewQueue(r) {
+  const asked = (r.a.nodes || []).filter((p) => p?.id);
+  const ids = new Set(asked.map((p) => p.id));
+  const again = (r.r.nodes || []).filter((p) => !ids.has(p?.id) && pushedSinceReview(p, r.viewer.login));
+  return [...asked, ...again.map((p) => ({ ...p, again: true }))];
+}
+
+const seenKey = (p) => (p.again ? `${p.id}:again` : p.id);
+
 function reviewRow(p) {
   const a = age(p.createdAt);
   const reqs = (p.reviewRequests?.nodes || []).map((n) => n.requestedReviewer).filter(Boolean);
   const direct = reqs.some((r) => r.__typename === "User" && r.login === login);
   const team = reqs.find((r) => r.__typename === "Team");
-  const why = direct || !team ? "Asked you" : `Asked ${team.name}`;
+  const why = p.again ? "New commits since your review" : direct || !team ? "Asked you" : `Asked ${team.name}`;
   const isNew = unread.has(p.id);
   const off = hidden.has(p.id) || p.id in snoozed;
   const c = ciState(p);
@@ -456,8 +480,8 @@ function notify(title, subtitle, body, url, id) {
 }
 
 function notifyReviews(list) {
-  if (list.length > 3) return notify(`${list.length} new review requests`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
-  for (const p of list) notify("Review requested", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url, p.id);
+  if (list.length > 3) return notify(`${list.length} pull requests need your review`, "", list.map((p) => `${repo(p)} #${p.number}`).join(", "));
+  for (const p of list) notify(p.again ? "New commits since your review" : p.viewerLatestReview ? "Review requested again" : "Review requested", `${repo(p)} #${p.number} · by ${p.author?.login || "ghost"}`, p.title, p.url, p.id);
 }
 
 function notifyPushed(list) {
@@ -479,12 +503,12 @@ async function load() {
   try {
     const since = new Date(Date.now() - WEEK).toISOString().slice(0, 10);
     const r = await gh(query(since));
-    const d = { login: r.viewer.login, a: r.a.nodes || [], m: r.m.nodes || [], x: r.x.nodes || [] };
+    const d = { login: r.viewer.login, a: reviewQueue(r), m: r.m.nodes || [], x: r.x.nodes || [] };
     data = d;
     login = d.login;
 
     const ids = d.a.filter((p) => p?.id).map((p) => p.id);
-    const fresh = d.a.filter((p) => p?.id && !seen.has(p.id) && !p.isDraft);
+    const fresh = d.a.filter((p) => !seen.has(seenKey(p)) && !(p.again && firstRunAgain) && !p.isDraft && !hidden.has(p.id) && !(p.id in snoozed));
     if (!firstRun && fresh.length) {
       fresh.forEach((p) => unread.add(p.id));
       notifyReviews(fresh);
@@ -495,8 +519,16 @@ async function load() {
     for (const p of pushed) { delete snoozed[p.id]; unread.add(p.id); }
     if (pushed.length) notifyPushed(pushed);
     for (const id of Object.keys(snoozed)) if (!ids.includes(id)) delete snoozed[id];
-    seen = new Set([...ids, ...[...seen].slice(-500)]);
+    // Forget a PR after two checks without it, so that a new request notifies again.
+    const keys = new Set(d.a.map(seenKey));
+    for (const k of [...seen]) {
+      if (keys.has(k)) missed.delete(k);
+      else if (missed.has(k)) { seen.delete(k); missed.delete(k); }
+      else missed.add(k);
+    }
+    for (const k of keys) seen.add(k);
     firstRun = false;
+    firstRunAgain = false;
 
     const items = await loadActivity(d);
     if (items.length) {
@@ -509,6 +541,7 @@ async function load() {
     for (const id of [...unreadAct]) if (!actIds.has(id)) unreadAct.delete(id);
 
     store.set("seeded", true);
+    store.set("seededAgain", true);
     store.set("seededAct", true);
     store.set("seen", [...seen]);
     store.set("unread", [...unread]);
