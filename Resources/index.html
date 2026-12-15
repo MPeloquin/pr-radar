@@ -207,6 +207,7 @@ const query = (since) => `query{viewer{login}
 a:search(query:"is:pr is:open archived:false review-requested:@me",type:ISSUE,first:50){nodes{...on PullRequest{${PR}}}}
 r:search(query:"is:pr is:open archived:false reviewed-by:@me -author:@me",type:ISSUE,first:50){nodes{...on PullRequest{${PR} latestOpinionatedReviews(first:50){nodes{state author{login}}} nc:commits(last:50){nodes{commit{oid parents{totalCount}}}}}}}
 m:search(query:"is:pr is:open archived:false author:@me",type:ISSUE,first:50){nodes{...on PullRequest{id number title url isDraft createdAt reviewDecision repository{nameWithOwner} reviewRequests(first:20){totalCount} hr:reviews(first:100){nodes{state ${AUTH}}} ${CM} ${RV}}}}
+t:search(query:"is:pr reviewed-by:@me -author:@me updated:>=${since} sort:updated-desc",type:ISSUE,first:30){nodes{...on PullRequest{id number title url repository{nameWithOwner} reviewThreads(last:50){nodes{comments(first:50){nodes{${RC}}}}}}}}
 x:search(query:"mentions:@me -author:@me updated:>=${since}",type:ISSUE,first:20){nodes{...on PullRequest{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM} ${RV}} ...on Issue{id number title url createdAt ${AUTH} repository{nameWithOwner} ${CM}}}}}`;
 const bodiesQuery = (ids) => `query{nodes(ids:${JSON.stringify(ids)}){...on IssueComment{id bodyText} ...on PullRequestReviewComment{id bodyText} ...on PullRequestReview{id bodyText} ...on PullRequest{id bodyText} ...on Issue{id bodyText}}}`;
 
@@ -216,7 +217,7 @@ const CHECK_ICON = '<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" s
 
 let data = null;
 let login = "";
-let timer = null;
+let lastLoad = 0;
 let loading = false;
 let seen = new Set(store.get("seen", []));
 let unread = new Set(store.get("unread", []));
@@ -228,6 +229,7 @@ let act = store.get("act", []);
 let firstRun = !store.get("seeded", false);
 let firstRunAgain = !store.get("seededAgain", false);
 const missed = new Set();
+let firstRunReplies = !store.get("seededReplies", false);
 let firstRunAct = !store.get("seededAct", false);
 let tab = store.get("tab", "review");
 let lastHidden = null;
@@ -263,6 +265,7 @@ function keepActivity(items, openUrls, now = Date.now()) {
 function actLabel(i) {
   if (i.kind === "review" && i.state === "APPROVED") return "approved";
   if (i.kind === "review" && i.state === "CHANGES_REQUESTED") return "requested changes";
+  if (i.kind === "reply") return "replied to you";
   if (i.mention) return "mentioned you";
   return i.kind === "review" ? "reviewed" : "commented";
 }
@@ -399,7 +402,7 @@ function render() {
     : tab === "hidden"
     ? H.map(reviewRow).join("")
     : tab === "activity"
-    ? (act.length ? act.map(actRow).join("") : empty("No activity", "No one commented on your pull requests or mentioned you in the last 7 days."))
+    ? (act.length ? act.map(actRow).join("") : empty("No activity", "No one commented on your pull requests, replied to you or mentioned you in the last 7 days."))
     : (A.length ? A.map(reviewRow).join("") : empty("All caught up", "No one waits for your review."));
   const n = A.length + news;
   document.title = n ? `(${n}) PR radar` : "PR radar";
@@ -449,6 +452,12 @@ function candidates(d) {
     }
   };
   for (const p of d.m) if (p?.id) walk(p, true);
+  // Before mentions: a reply counts even when it does not mention you.
+  for (const p of d.t) for (const t of p?.reviewThreads?.nodes || []) {
+    const cs = t.comments.nodes;
+    const mine = cs.findIndex((c) => c.author?.login === d.login);
+    if (mine >= 0) for (const c of cs.slice(mine + 1)) add(c, p, "reply", false);
+  }
   for (const p of d.x) if (p?.id) { add(p, p, "desc", true); walk(p, false); }
   return [...out.values()];
 }
@@ -497,13 +506,14 @@ function notifyActivity(list) {
 async function load() {
   if (loading) return;
   loading = true;
+  lastLoad = Date.now();
   $("refresh").disabled = true;
   $("refresh").classList.add("spin");
   status("Checking GitHub…");
   try {
     const since = new Date(Date.now() - WEEK).toISOString().slice(0, 10);
     const r = await gh(query(since));
-    const d = { login: r.viewer.login, a: reviewQueue(r), m: r.m.nodes || [], x: r.x.nodes || [] };
+    const d = { login: r.viewer.login, a: reviewQueue(r), m: r.m.nodes || [], x: r.x.nodes || [], t: r.t.nodes || [] };
     data = d;
     login = d.login;
 
@@ -532,10 +542,13 @@ async function load() {
 
     const items = await loadActivity(d);
     if (items.length) {
-      if (!firstRunAct) { items.forEach((i) => unreadAct.add(i.id)); notifyActivity(items); }
+      const news = firstRunAct ? [] : items.filter((i) => !(i.kind === "reply" && firstRunReplies));
+      news.forEach((i) => unreadAct.add(i.id));
+      if (news.length) notifyActivity(news);
       act = [...items, ...act];
     }
     firstRunAct = false;
+    firstRunReplies = false;
     act = keepActivity(act, new Set(d.m.filter((p) => p?.id).map((p) => p.url)));
     const actIds = new Set(act.map((i) => i.id));
     for (const id of [...unreadAct]) if (!actIds.has(id)) unreadAct.delete(id);
@@ -543,6 +556,7 @@ async function load() {
     store.set("seeded", true);
     store.set("seededAgain", true);
     store.set("seededAct", true);
+    store.set("seededReplies", true);
     store.set("seen", [...seen]);
     store.set("unread", [...unread]);
     store.set("hidden", [...hidden]);
@@ -579,9 +593,9 @@ async function checkNotifications() {
   }
 }
 
-function schedule() {
-  clearInterval(timer);
-  timer = setInterval(load, Number($("every").value) * 1000);
+// The native app calls this every 10 seconds: macOS stops page timers while the window is hidden.
+function tick() {
+  if (Date.now() - lastLoad >= Number($("every").value) * 1000) load();
 }
 
 function prState(id) { return hidden.has(id) ? "hide" : id in snoozed ? snoozed[id] : null; }
@@ -646,7 +660,7 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
   render();
 });
 $("drafts").addEventListener("change", () => { store.set("drafts", $("drafts").checked); render(); });
-$("every").addEventListener("change", () => { store.set("every", Number($("every").value)); schedule(); });
+$("every").addEventListener("change", () => { store.set("every", Number($("every").value)); tick(); });
 $("refresh").addEventListener("click", () => load());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); checkNotifications(); } });
 
@@ -658,9 +672,8 @@ function markRead(id) {
   render();
 }
 
-window.prRadar = { load, markRead };
+window.prRadar = { load, markRead, tick };
 await load();
-schedule();
 setTimeout(checkNotifications, 1500);
 </script>
 </body>

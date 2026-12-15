@@ -7,7 +7,7 @@ rm -rf "$APP" build/icon
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon/AppIcon.iconset
 
 swiftc -O -swift-version 5 -target arm64-apple-macos13 Sources/main.swift -o "$APP/Contents/MacOS/PRRadar"
-cp Resources/index.html "$APP/Contents/Resources/"
+cp Resources/index.html /System/Library/Sounds/Glass.aiff "$APP/Contents/Resources/"
 
 swift scripts/make-icon.swift build/icon/icon_1024.png
 for s in 16 32 128 256 512; do

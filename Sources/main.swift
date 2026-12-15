@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var window: NSWindow!
     var web: WKWebView!
     var statusItem: NSStatusItem!
+    var activity: NSObjectProtocol?
     var trayTitle = ""
     var trayEntries: [[String: Any]] = []
     lazy var ghPath: String? = findGh()
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         ucc.addUserScript(WKUserScript(source: "window.__prefs = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let cfg = WKWebViewConfiguration()
         cfg.userContentController = ucc
+        if #available(macOS 14.0, *) { cfg.preferences.inactiveSchedulingPolicy = .none }
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -54,6 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
 
         let url = Bundle.main.url(forResource: "index", withExtension: "html")!
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+
+        // Keeps the checks on time while the window is hidden.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Checks GitHub")
+        Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self?.web.evaluateJavaScript("window.prRadar && window.prRadar.tick()", completionHandler: nil)
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = trayImage()
@@ -122,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             c.title = body["title"] as? String ?? "PR radar"
             c.subtitle = body["subtitle"] as? String ?? ""
             c.body = body["body"] as? String ?? ""
-            c.sound = .default
+            c.sound = UNNotificationSound(named: UNNotificationSoundName("Glass.aiff"))
             var info: [String: String] = [:]
             info["url"] = body["url"] as? String
             info["id"] = body["id"] as? String
