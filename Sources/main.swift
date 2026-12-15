@@ -18,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var web: WKWebView!
     var statusItem: NSStatusItem!
     var activity: NSObjectProtocol?
+    var allClear = false
+    var checkTimer: Timer?
+    let confetti = Confetti()
     var trayTitle = ""
     var trayEntries: [[String: Any]] = []
     lazy var ghPath: String? = findGh()
@@ -160,7 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "tray":
             trayTitle = body["title"] as? String ?? ""
             trayEntries = body["items"] as? [[String: Any]] ?? []
+            allClear = body["allClear"] as? Bool ?? false
             rebuildTray()
+            replyHandler(true, nil)
+        case "celebrate":
+            celebrate()
             replyHandler(true, nil)
         case "pref":
             var prefs = UserDefaults.standard.dictionary(forKey: prefsKey) as? [String: String] ?? [:]
@@ -277,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
 
     func rebuildTray() {
         statusItem.button?.title = trayTitle.isEmpty ? "" : " \(trayTitle)"
+        if checkTimer == nil { showRestingIcon() }
         let menu = NSMenu()
         for e in trayEntries {
             let label = e["label"] as? String ?? ""
@@ -284,6 +292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 let item = NSMenuItem(title: label, action: #selector(openEntry(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = e
+                menu.addItem(item)
+            } else if e["celebrate"] as? Bool == true {
+                let item = NSMenuItem(title: label, action: #selector(celebrate), keyEquivalent: "")
+                item.target = self
+                item.image = checkImage(color: turquoise)
                 menu.addItem(item)
             } else {
                 let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
@@ -331,6 +344,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             a.runModal()
         }
         rebuildTray()
+    }
+
+    func showRestingIcon() {
+        statusItem.button?.image = allClear ? checkImage() : trayImage()
+    }
+
+    /// The icon draws itself as a turquoise check while confetti falls from it.
+    @objc func celebrate() {
+        guard let button = statusItem.button, let host = button.window else { return }
+        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !calm { confetti.burst(from: host.convertToScreen(button.convert(button.bounds, to: nil))) }
+        let start = Date()
+        checkTimer?.invalidate()
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] t in
+            let elapsed = Date().timeIntervalSince(start)
+            if elapsed > 5 {
+                t.invalidate()
+                self?.checkTimer = nil
+                self?.showRestingIcon()
+            } else if elapsed < 0.8 {
+                self?.statusItem.button?.image = checkImage(progress: calm ? 1 : min(1, elapsed / 0.7), color: turquoise)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        checkTimer = timer
+    }
+
+    // "open prradar://celebrate" plays the celebration.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if urls.contains(where: { $0.host == "celebrate" }) { celebrate() }
     }
 
     func trayImage() -> NSImage {

@@ -6,7 +6,7 @@ APP="build/PR radar.app"
 rm -rf "$APP" build/icon
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon/AppIcon.iconset
 
-swiftc -O -swift-version 5 -target arm64-apple-macos13 Sources/main.swift -o "$APP/Contents/MacOS/PRRadar"
+swiftc -O -swift-version 5 -target arm64-apple-macos13 Sources/*.swift -o "$APP/Contents/MacOS/PRRadar"
 cp Resources/index.html /System/Library/Sounds/Glass.aiff "$APP/Contents/Resources/"
 
 swift scripts/make-icon.swift build/icon/icon_1024.png
@@ -30,6 +30,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>local.prradar</string>
+    <key>CFBundleURLSchemes</key><array><string>prradar</string></array>
+  </dict></array>
 </dict></plist>
 PLIST
 

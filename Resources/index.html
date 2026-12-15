@@ -218,6 +218,8 @@ const CHECK_ICON = '<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" s
 let data = null;
 let login = "";
 let lastLoad = 0;
+let lastCount = null;
+let clearSince = store.get("clearSince", null);
 let loading = false;
 let seen = new Set(store.get("seen", []));
 let unread = new Set(store.get("unread", []));
@@ -374,6 +376,12 @@ function lists() {
   };
 }
 
+function clearTime(ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: "long" })} ${time}`;
+}
+
 function render() {
   if (!data) return;
   const { A, H, M } = lists();
@@ -407,14 +415,21 @@ function render() {
   document.title = n ? `(${n}) PR radar` : "PR radar";
   native("badge", { text: n ? String(n) : "" }).catch(() => {});
   const newAct = act.filter((i) => unreadAct.has(i.id)).slice(0, 8);
+  const cleared = n === 0 && lastCount > 0;
+  if (n) clearSince = null;
+  else if (!clearSince || cleared) clearSince = Date.now();
+  if (n !== lastCount) store.set("clearSince", clearSince);
+  lastCount = n;
   native("tray", {
     title: n ? String(n) : "",
-    items: [
+    allClear: !n,
+    items: !n ? [{ label: `All clear since ${clearTime(clearSince)}`, celebrate: true }] : [
       { label: A.length ? "Waiting for your review" : "Nothing waits for your review" },
       ...A.slice(0, 10).map((p) => ({ label: `${repo(p)} #${p.number}: ${p.title}`.slice(0, 80), url: p.url, id: p.id })),
       ...(newAct.length ? [{ label: "New activity" }, ...newAct.map((i) => ({ label: `${i.who} ${actLabel(i)} on ${i.pr.repo} #${i.pr.number}`.slice(0, 80), url: i.url, id: i.id }))] : []),
     ],
   }).catch(() => {});
+  if (cleared) native("celebrate").catch(() => {});
 }
 
 function status(t) { $("status").textContent = t; }
