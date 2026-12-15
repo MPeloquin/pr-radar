@@ -251,14 +251,13 @@ function age(iso) {
   return { s: `${Math.round(h / 24)}d`, late: true };
 }
 
-// Approvals of your own PRs stay in the menu, but never count as unread.
+// Approvals of your own PRs notify, but never show as unread.
 const isApproval = (i) => i.kind === "review" && i.state === "APPROVED" && !i.mention;
-const unreadCount = () => act.filter((i) => unreadAct.has(i.id) && !isApproval(i)).length;
 
-function keepActivity(items, openUrls, now = Date.now()) {
-  for (const i of items) if (isApproval(i) && !openUrls.has(i.pr.url)) unreadAct.delete(i.id);
+function keepActivity(items, now = Date.now()) {
+  for (const i of items) if (isApproval(i)) unreadAct.delete(i.id);
   return items
-    .filter((i) => !isNoise(i.text) && (now - new Date(i.when).getTime() < WEEK || (isApproval(i) && unreadAct.has(i.id))))
+    .filter((i) => !isNoise(i.text) && now - new Date(i.when).getTime() < WEEK)
     .sort((x, y) => new Date(y.when) - new Date(x.when)).slice(0, 200);
 }
 
@@ -389,7 +388,7 @@ function render() {
   $("cA").textContent = A.length;
   $("cM").textContent = M.length;
   $("cH").textContent = H.length;
-  const news = unreadCount();
+  const news = unreadAct.size;
   $("cN").textContent = news || act.length;
   $("cN").classList.toggle("hot", news > 0);
   $("tabHidden").hidden = !H.length;
@@ -407,14 +406,12 @@ function render() {
   const n = A.length + news;
   document.title = n ? `(${n}) PR radar` : "PR radar";
   native("badge", { text: n ? String(n) : "" }).catch(() => {});
-  const newAct = act.filter((i) => unreadAct.has(i.id) && !isApproval(i)).slice(0, 8);
-  const approvals = act.filter((i) => unreadAct.has(i.id) && isApproval(i)).slice(0, 8);
+  const newAct = act.filter((i) => unreadAct.has(i.id)).slice(0, 8);
   native("tray", {
     title: n ? String(n) : "",
     items: [
       { label: A.length ? "Waiting for your review" : "Nothing waits for your review" },
       ...A.slice(0, 10).map((p) => ({ label: `${repo(p)} #${p.number}: ${p.title}`.slice(0, 80), url: p.url, id: p.id })),
-      ...(approvals.length ? [{ label: "Approved" }, ...approvals.map((i) => ({ label: `${i.pr.repo} #${i.pr.number}: ${i.pr.title}`.slice(0, 80), url: i.url, id: i.id }))] : []),
       ...(newAct.length ? [{ label: "New activity" }, ...newAct.map((i) => ({ label: `${i.who} ${actLabel(i)} on ${i.pr.repo} #${i.pr.number}`.slice(0, 80), url: i.url, id: i.id }))] : []),
     ],
   }).catch(() => {});
@@ -549,7 +546,7 @@ async function load() {
     }
     firstRunAct = false;
     firstRunReplies = false;
-    act = keepActivity(act, new Set(d.m.filter((p) => p?.id).map((p) => p.url)));
+    act = keepActivity(act);
     const actIds = new Set(act.map((i) => i.id));
     for (const id of [...unreadAct]) if (!actIds.has(id)) unreadAct.delete(id);
 
