@@ -33,7 +33,6 @@ Comments from bots, for example CodeRabbit and GitHub Actions, do not notify you
   gh auth login
   ```
 
-- Read access to this repository
 
 ## Install
 
